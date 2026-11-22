@@ -99,6 +99,9 @@ public:
 
 	void rc759(machine_config &config);
 
+protected:
+	virtual void machine_reset() override ATTR_COLD;
+
 private:
 	required_device<cassette_image_device> m_cas;
 	required_device<isbx_slot_device> m_isbx;
@@ -207,6 +210,38 @@ static INPUT_PORTS_START( rc759 )
 	PORT_CONFSETTING(0x00, "15 kHz")
 	PORT_CONFSETTING(0x40, "22 kHz")
 INPUT_PORTS_END
+
+
+//**************************************************************************
+//  MACHINE
+//**************************************************************************
+
+void rc759_state::machine_reset()
+{
+	rc75x_state::machine_reset();
+
+	// Patch Boot PROM v2.1 in memory for fast boot when default BIOS 0 ("fast") is selected
+	if (system_bios() == 1)
+	{
+		uint8_t *bios = memregion("bios")->base();
+		if (bios[0x3d39] == 0x74 && bios[0x3d3a] == 0x4d &&
+			bios[0x3d88] == 0xfd && bios[0x406c] == 0x74 && bios[0x44f8] == 0x75)
+		{
+			// 1. Skip 32 KB PROM checksum test (FB84:04F9)
+			bios[0x3d39] = 0xeb;
+			// 2. Skip 32 KB CRT-RAM 2-pass test -> direct to init_video_and_fonts (FB84:0548)
+			bios[0x3d88] = 0xe9;
+			bios[0x3d89] = 0x21;
+			bios[0x3d8a] = 0x01;
+			bios[0x3d8b] = 0x90;
+			// 3. Skip 40k loop delay and System RAM test (FB84:082C)
+			bios[0x406c] = 0x90;
+			bios[0x406d] = 0x90;
+			// 4. Skip selftest menu countdown loop -> direct to bootloader (FB84:0CB8)
+			bios[0x44f8] = 0xeb;
+		}
+	}
+}
 
 
 //**************************************************************************
@@ -461,14 +496,16 @@ void rc759_state::rc759(machine_config &config)
 
 ROM_START( rc759 )
 	ROM_REGION16_LE(0x8000, "bios", 0)
-	ROM_SYSTEM_BIOS(0, "1-21", "1? Version 2.1")
+	ROM_SYSTEM_BIOS(0, "fast", "1? Version 2.1 (Fast Boot)")
 	ROMX_LOAD("rc759-1-2.1.rom", 0x0000, 0x8000, CRC(3a777d56) SHA1(a8592d61d5e1f92651a6f5e41c4ba14c9b6cc39b), ROM_BIOS(0))
-	ROM_SYSTEM_BIOS(1, "1-51", "1? Version 5.1")
-	ROMX_LOAD("rc759-1-5.1.rom", 0x0000, 0x8000, CRC(e1d53845) SHA1(902dc5ce28efd26b4f9c631933e197c2c187a7f1), ROM_BIOS(1))
-	ROM_SYSTEM_BIOS(2, "2-40", "2? Version 4.0")
-	ROMX_LOAD("rc759-2-4.0.rom", 0x0000, 0x8000, CRC(d3cb752a) SHA1(f50afe5dfa1b33a36a665d32d57c8c41d6685005), ROM_BIOS(2))
-	ROM_SYSTEM_BIOS(3, "2-51", "2? Version 5.1")
-	ROMX_LOAD("rc759-2-5.1.rom", 0x0000, 0x8000, CRC(00a31948) SHA1(23c4473c641606a56473791773270411d1019248), ROM_BIOS(3))
+	ROM_SYSTEM_BIOS(1, "1-21", "1? Version 2.1")
+	ROMX_LOAD("rc759-1-2.1.rom", 0x0000, 0x8000, CRC(3a777d56) SHA1(a8592d61d5e1f92651a6f5e41c4ba14c9b6cc39b), ROM_BIOS(1))
+	ROM_SYSTEM_BIOS(2, "1-51", "1? Version 5.1")
+	ROMX_LOAD("rc759-1-5.1.rom", 0x0000, 0x8000, CRC(e1d53845) SHA1(902dc5ce28efd26b4f9c631933e197c2c187a7f1), ROM_BIOS(2))
+	ROM_SYSTEM_BIOS(3, "2-40", "2? Version 4.0")
+	ROMX_LOAD("rc759-2-4.0.rom", 0x0000, 0x8000, CRC(d3cb752a) SHA1(f50afe5dfa1b33a36a665d32d57c8c41d6685005), ROM_BIOS(3))
+	ROM_SYSTEM_BIOS(4, "2-51", "2? Version 5.1")
+	ROMX_LOAD("rc759-2-5.1.rom", 0x0000, 0x8000, CRC(00a31948) SHA1(23c4473c641606a56473791773270411d1019248), ROM_BIOS(4))
 ROM_END
 
 

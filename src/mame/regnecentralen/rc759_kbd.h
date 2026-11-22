@@ -47,6 +47,7 @@ private:
 	devcb_write_line m_int_handler;
 	uint8_t m_data;
 	bool m_enabled;
+	uint8_t m_mapped_code[128];
 };
 
 // device type definition
