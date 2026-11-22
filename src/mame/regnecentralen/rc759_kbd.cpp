@@ -167,6 +167,7 @@ void rc759_kbd_hle_device::device_start()
 	// register for save states
 	save_item(NAME(m_data));
 	save_item(NAME(m_enabled));
+	save_item(NAME(m_mapped_code));
 }
 
 //-------------------------------------------------
@@ -178,6 +179,8 @@ void rc759_kbd_hle_device::device_reset()
 	m_int_handler(0);
 	m_data = 0x00;
 	m_enabled = false;
+	for (int i = 0; i < 128; i++)
+		m_mapped_code[i] = i;
 
 	reset_key_state();
 	start_processing(attotime::from_hz(1200));
@@ -190,7 +193,42 @@ void rc759_kbd_hle_device::device_reset()
 
 void rc759_kbd_hle_device::key_make(uint8_t row, uint8_t column)
 {
-	uint8_t code = row * 16 + column;
+	uint8_t raw_code = row * 16 + column;
+	uint8_t code = raw_code;
+
+	// Direct CCP/M-86 console switching for keyboards without a physical keypad (e.g. Mac):
+	// Ctrl+Alt+1..4 maps to Keypad 0..3 (vc 0..3).
+	// Ctrl+F1..F4 also maps to Keypad 0..3 (vc 0..3).
+	// Ctrl+F10 maps to A3 (Window Manager) and Ctrl+F11 maps to A4 (Full Screen Toggle).
+	bool ctrl_down = (m_key_rows[1]->read() & 0x2000) != 0;
+	bool alt_down = (m_key_rows[3]->read() & 0x0080) != 0;
+
+	if (ctrl_down && alt_down)
+	{
+		switch (raw_code)
+		{
+		case 2:  code = 97; break; // Ctrl+Alt+1 (scancode 02) -> Keypad 0 (Virtual Console 0)
+		case 3:  code = 93; break; // Ctrl+Alt+2 (scancode 03) -> Keypad 1 (Virtual Console 1)
+		case 4:  code = 94; break; // Ctrl+Alt+3 (scancode 04) -> Keypad 2 (Virtual Console 2)
+		case 5:  code = 95; break; // Ctrl+Alt+4 (scancode 05) -> Keypad 3 (Virtual Console 3)
+		case 11: code = 97; break; // Ctrl+Alt+0 (scancode 11) -> Keypad 0 (Virtual Console 0)
+		default: break;
+		}
+	}
+	else if (ctrl_down)
+	{
+		switch (raw_code)
+		{
+		case 59: code = 97; break; // Ctrl+F1  -> Keypad 0 (Virtual Console 0)
+		case 60: code = 93; break; // Ctrl+F2  -> Keypad 1 (Virtual Console 1)
+		case 61: code = 94; break; // Ctrl+F3  -> Keypad 2 (Virtual Console 2)
+		case 62: code = 95; break; // Ctrl+F4  -> Keypad 3 (Virtual Console 3)
+		case 68: code = 74; break; // Ctrl+F10 -> A3 (Window Manager)
+		case 69: code = 75; break; // Ctrl+F11 -> A4 (Full Screen Toggle)
+		default: break;
+		}
+	}
+	m_mapped_code[raw_code] = code;
 
 	// send the code
 	if (m_enabled)
@@ -210,7 +248,9 @@ void rc759_kbd_hle_device::key_make(uint8_t row, uint8_t column)
 
 void rc759_kbd_hle_device::key_break(uint8_t row, uint8_t column)
 {
-	uint8_t code = row * 16 + column;
+	uint8_t raw_code = row * 16 + column;
+	uint8_t code = m_mapped_code[raw_code];
+	m_mapped_code[raw_code] = raw_code;
 
 	// send the break code
 	if (m_enabled)
@@ -229,7 +269,8 @@ void rc759_kbd_hle_device::key_break(uint8_t row, uint8_t column)
 
 void rc759_kbd_hle_device::key_repeat(u8 row, u8 column)
 {
-	uint8_t code = row * 16 + column;
+	uint8_t raw_code = row * 16 + column;
+	uint8_t code = m_mapped_code[raw_code];
 
 	if (m_enabled)
 	{
