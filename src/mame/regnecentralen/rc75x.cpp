@@ -103,17 +103,41 @@ I82730_UPDATE_ROW( rc75x_state::txt_update_row )
 		return;
 	}
 
-	// Text mode - original implementation
+	// Text mode
 	for (int i = 0; i < x_count; i++)
 	{
 		bool cursor_here = (cursor == i);
-		uint16_t gfx = m_vram[(data[i] & 0x3ff) << 4 | lc];
+		uint16_t char_code = data[i] & 0x3ff;
+		uint16_t gfx = m_vram[char_code << 4 | lc];
+
+		// If font bank has no glyph defined (e.g. upper 256 characters / underline bank),
+		// fall back to base ASCII character set in font bank 0
+		if ((gfx & 0xff) == 0 && (char_code & 0x300) != 0)
+			gfx = m_vram[(char_code & 0xff) << 4 | lc];
 
 		// pretty crude detection if char sizes have been initialized, need
 		// something better -- but never skip the cell under the cursor, so the
 		// cursor stays visible even on a blank/space position.
 		if ((gfx & 0xff) == 0 && !cursor_here)
 			continue;
+
+		// Attribute decoding:
+		// - Bit 8: Underline attribute / upper char bank (used by VMENU for menu highlight)
+		// - Bit 10: High intensity / bold (ESC r / ESC u)
+		// - Bit 14: Mono high intensity (Partner / mono monitor)
+		const bool underline = BIT(data[i], 8);
+		const bool intensify = BIT(data[i], 8) || BIT(data[i], 10) || BIT(data[i], 14);
+
+		// Reverse video detection via palette lookup (bits 10-14 select palette cell)
+		const uint8_t pal = (data[i] >> 10) & 0x1f;
+		const rgb_t fg_pen = m_palette->pen_color(pal * 2 + 1);
+		const rgb_t bg_pen = m_palette->pen_color(pal * 2 + 0);
+		const bool reverse = (bg_pen.r() > fg_pen.r());
+
+		rgb_t on_col = intensify ? rgb_t(0xff, 0xe0, 0x60) : rgb_t(0xff, 0xb0, 0x00);
+		rgb_t off_col = rgb_t(0x1a, 0x12, 0x00);
+		if (reverse)
+			std::swap(on_col, off_col);
 
 		// figure out char width. The font word packs 7 pixel columns in the
 		// high bits (bit 15 = leftmost) and a unary width guard in the low
@@ -134,6 +158,8 @@ I82730_UPDATE_ROW( rc75x_state::txt_update_row )
 		for (int p = 0; p < width; p++)
 		{
 			bool on = BIT(gfx, 15 - p);
+			if (underline && lc == 9)
+				on = true;
 			if (cursor_here)
 				on = !on; // reverse-video the cell under the cursor
 			// Fixed 7-px cell pitch for the column origin (i * 7), so a cell
@@ -141,7 +167,7 @@ I82730_UPDATE_ROW( rc75x_state::txt_update_row )
 			// The RC759/RC750 shipped with an amber (P3-phosphor) monitor, not
 			// a white one -- lit pixels amber, unlit a very dark amber (the
 			// glass is never truly black on a P3 tube), not pure black.
-			bitmap.pix(y, i * 7 + p) = on ? rgb_t(0xff, 0xb0, 0x00) : rgb_t(0x1a, 0x12, 0x00);
+			bitmap.pix(y, i * 7 + p) = on ? on_col : off_col;
 		}
 	}
 }
