@@ -476,6 +476,16 @@ ROM_START( rc750 )
 	ROM_LOAD16_BYTE("rod399.bin", 0x0001, 0x4000, CRC(53c8b085) SHA1(53bfa9d77549281aa8266cb3a20b0aa84a0e6dc4))
 ROM_END
 
+// v6.0 boot PROM variant (ROE114 + ROE115). Unlike the v4.3 pair above this is
+// a single LINEAR 32 KB image, not two byte-plane EPROMs, so it loads with a
+// plain ROM_LOAD. Verified linear via its reset vector (FA EA 00 00 F8 FF at
+// 0x7ff0, same template as rc750) + contiguous decode; see
+// tasks/rc759-bootprom/reference_rom_variants.md section 5.
+ROM_START( rc750v6 )
+	ROM_REGION16_LE(0x8000, "bios", 0)
+	ROM_LOAD("rc750v6.rom", 0x0000, 0x8000, CRC(32d220c0) SHA1(79bcb71f1ef56fd5b7ee0c89d62665a240d63248))
+ROM_END
+
 
 } // anonymous namespace
 
@@ -489,3 +499,4 @@ ROM_END
 // Winchester (DDHF Bits:30005001). The /20 adds a 20 MB WD, /22 has one floppy,
 // /21 none -- all otherwise identical (same 80186/ROM/512 KB base).
 COMP( 1985, rc750, 0,      0,      rc750,   rc750, rc750_state, empty_init, "Regnecentralen", "RC750/23 Partner", MACHINE_SUPPORTS_SAVE )
+COMP( 1985, rc750v6, rc750, 0,     rc750,   rc750, rc750_state, empty_init, "Regnecentralen", "RC750/23 Partner (v6.0 boot PROM)", MACHINE_SUPPORTS_SAVE )
